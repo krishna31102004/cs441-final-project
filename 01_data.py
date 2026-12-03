@@ -10,7 +10,7 @@ POSITIONS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
 COLUMNS = ["season", "gw", "element", "name", "position", "team", "opponent_team", "fixture", "kickoff_time", "was_home",
            "minutes", "starts", "total_points", "goals_scored", "assists", "clean_sheets", "goals_conceded", "bonus",
            "threat", "expected_goals", "expected_assists", "expected_goals_conceded", "defensive_contribution",
-           "value", "xP", "team_h_difficulty", "team_a_difficulty"]
+           "value", "xP", "team_h_difficulty", "team_a_difficulty", "team_h_score", "team_a_score"]
 
 os.makedirs("data/clean", exist_ok=True)
 
@@ -41,6 +41,7 @@ for season in SEASONS:
     df = pd.read_csv(folder + "gws/merged_gw.csv", encoding="utf-8", encoding_errors="replace", low_memory=False)
     players = pd.read_csv(folder + "players_raw.csv", encoding="utf-8", encoding_errors="replace", low_memory=False)
 
+    raw = df.copy()
     df["season"] = season
     df["gw"] = df["round"]
     if season == "2019-20":
@@ -59,27 +60,29 @@ for season in SEASONS:
     df["position"] = df["position"].replace({"GKP": "GK"})
     df = df[df["position"].isin(["GK", "DEF", "MID", "FWD"])]
 
-    if os.path.exists(folder + "teams.csv"):
-        teams = pd.read_csv(folder + "teams.csv", encoding="utf-8", encoding_errors="replace")
-        team_names = {}
-        for i in range(len(teams)):
-            team_names[teams["id"].iloc[i]] = teams["name"].iloc[i]
-        df["opponent_team"] = df["opponent_team"].map(team_names)
-    else:
-        team_names = {}
-
-    if "team" not in df.columns:
-        team_map = players[["id", "team"]]
-        team_map = team_map.rename(columns={"id": "element"})
-        df = df.merge(team_map, on="element", how="left")
-        if len(team_names) > 0:
-            df["team"] = df["team"].map(team_names)
+    df = df.drop(columns=["team", "opponent_team", "team_h_score", "team_a_score"], errors="ignore")
 
     if os.path.exists(folder + "fixtures.csv"):
         fixtures = pd.read_csv(folder + "fixtures.csv", encoding="utf-8", encoding_errors="replace")
-        fixtures = fixtures[["id", "team_h_difficulty", "team_a_difficulty"]]
+        fixtures = fixtures[["id", "team_h", "team_a", "team_h_score", "team_a_score", "team_h_difficulty", "team_a_difficulty"]]
         fixtures = fixtures.rename(columns={"id": "fixture"})
-        df = df.merge(fixtures, on="fixture", how="left")
+    else:
+        away_rows = raw[raw["was_home"] == False]
+        home_rows = raw[raw["was_home"] == True]
+        home_teams = away_rows.groupby("fixture")["opponent_team"].first()
+        home_teams = home_teams.reset_index()
+        home_teams = home_teams.rename(columns={"opponent_team": "team_h"})
+        away_teams = home_rows.groupby("fixture")["opponent_team"].first()
+        away_teams = away_teams.reset_index()
+        away_teams = away_teams.rename(columns={"opponent_team": "team_a"})
+        scores = raw.groupby("fixture")[["team_h_score", "team_a_score"]].first()
+        scores = scores.reset_index()
+        fixtures = home_teams.merge(away_teams, on="fixture", how="outer")
+        fixtures = fixtures.merge(scores, on="fixture", how="left")
+
+    df = df.merge(fixtures, on="fixture", how="left")
+    df["team"] = np.where(df["was_home"] == True, df["team_h"], df["team_a"])
+    df["opponent_team"] = np.where(df["was_home"] == True, df["team_a"], df["team_h"])
 
     for column in COLUMNS:
         if column not in df.columns:
@@ -99,6 +102,10 @@ print(season_counts)
 
 for season in SEASONS:
     season_rows = all_gws[all_gws["season"] == season]
+    missing_team = season_rows["team"].isna().sum()
+    missing_opponent = season_rows["opponent_team"].isna().sum()
+    print("missing team", season, missing_team)
+    print("missing opponent_team", season, missing_opponent)
     print("missing values", season)
     missing = season_rows.isna().sum()
     print(missing)
