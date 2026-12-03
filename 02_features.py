@@ -148,3 +148,9 @@ show = ["gw", "name", "total_points", "total_points_last3", "total_points_last5"
         "expected_goals_last3", "opp_goals_conceded_last5", "opp_xg_conceded_last5"]
 print("example player, features next to actual points")
 print(example[show].head(5))
+
+test_set = features[features["split"] == "test"]
+test_set.to_csv("data/test_set.csv", index=False)
+test_players.to_csv("data/test_players.csv", index=False)
+print("data/test_set.csv rows", len(test_set), "players", test_set["element"].nunique())
+print("data/test_players.csv rows", len(test_players))
