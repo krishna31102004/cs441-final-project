@@ -7,6 +7,7 @@ MODELS = ["last5", "fpl_xp", "ridge", "single_gb", "two_stage"]
 MAIN_MODELS = ["last5", "ridge", "single_gb", "two_stage"]
 OTHER_MODELS = ["last5", "fpl_xp", "ridge", "single_gb"]
 POSITIONS = ["GK", "DEF", "MID", "FWD"]
+PREMIUM_VALUE = 9.0
 
 pd.set_option("display.width", 200)
 pd.set_option("display.max_columns", 20)
@@ -17,10 +18,13 @@ tuning = pd.read_csv("results/tuning.csv")
 
 aggregation = {"position": "first", "minutes": "sum", "played60": "max", "total_points": "sum",
                "pred_last5": "sum", "pred_fpl_xp": "first", "pred_ridge": "sum",
-               "pred_single_gb": "sum", "pred_two_stage": "sum"}
-test = rows.groupby(["element", "gw"]).agg(aggregation)
-test = test.reset_index()
-print("test fixture rows", len(rows), "player gameweek rows", len(test))
+               "pred_single_gb": "sum", "pred_two_stage": "sum", "sampled": "max", "value": "first"}
+all_test = rows.groupby(["element", "gw"]).agg(aggregation)
+all_test = all_test.reset_index()
+test = all_test[all_test["sampled"] == 1]
+test = test.reset_index(drop=True)
+print("all eligible fixture rows", len(rows), "player gameweek rows", len(all_test))
+print("sampled player gameweek rows", len(test))
 print("rows with pred_fpl_xp", test["pred_fpl_xp"].notna().sum())
 
 metric_rows = []
@@ -97,7 +101,8 @@ print("top5")
 print(top5)
 
 sets = [["test", test, "results/significance.csv"],
-        ["val regular", val[val["regular"] == 1], "results/significance_val.csv"]]
+        ["val regular", val[val["regular"] == 1], "results/significance_val.csv"],
+        ["all eligible test", all_test, "results/robust_significance.csv"]]
 for item in sets:
     name = item[0]
     data_all = item[1]
@@ -119,6 +124,32 @@ for item in sets:
     significance.to_csv(path, index=False)
     print("significance", name)
     print(significance)
+
+metric_rows = []
+for model in MAIN_MODELS:
+    errors = all_test["pred_" + model] - all_test["total_points"]
+    abs_errors = errors.abs()
+    mae = abs_errors.mean()
+    squared_errors = errors ** 2
+    rmse = np.sqrt(squared_errors.mean())
+    metric_rows.append({"model": model, "mae": mae, "rmse": rmse, "rows": len(all_test), "players": all_test["element"].nunique()})
+robust_metrics = pd.DataFrame(metric_rows)
+robust_metrics.to_csv("results/robust_metrics.csv", index=False)
+print("robust_metrics")
+print(robust_metrics)
+
+premium = all_test[all_test["value"] >= PREMIUM_VALUE]
+metric_rows = []
+for model in MODELS:
+    column = "pred_" + model
+    data = premium[premium[column].notna()]
+    errors = data[column] - data["total_points"]
+    abs_errors = errors.abs()
+    metric_rows.append({"model": model, "mae": abs_errors.mean(), "rows": len(data), "players": data["element"].nunique()})
+premium_metrics = pd.DataFrame(metric_rows)
+premium_metrics.to_csv("results/premium_metrics.csv", index=False)
+print("premium_metrics")
+print(premium_metrics)
 
 error_rows = []
 for model in MODELS:

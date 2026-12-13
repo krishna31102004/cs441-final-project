@@ -7,7 +7,7 @@ VAL_SEASON = "2025-26"
 SAMPLE_SIZES = {"GK": 15, "DEF": 40, "MID": 40, "FWD": 25}
 ROLL_COLUMNS = ["total_points", "minutes", "expected_goals", "expected_assists", "bonus", "threat", "defensive_contribution"]
 BASE_COLUMNS = ["season", "gw", "fixture", "element", "name", "position", "team", "opponent_team", "was_home",
-                "difficulty", "value", "xP", "minutes", "played60", "total_points", "split"]
+                "difficulty", "value", "xP", "minutes", "played60", "total_points", "split", "sampled"]
 
 pd.set_option("display.width", 200)
 pd.set_option("display.max_columns", 20)
@@ -122,9 +122,16 @@ test_players.to_csv("data/clean/test_players.csv", index=False)
 
 df = df[df["total_points_last5"].notna()]
 is_test = df["split"] == "test"
-is_sampled = df["element"].isin(sampled_ids)
-df = df[(~is_test) | is_sampled]
+is_eligible = df["element"].isin(eligible["element"])
+df = df[(~is_test) | is_eligible]
 df = df.reset_index(drop=True)
+
+is_test = df["split"] == "test"
+is_sampled = df["element"].isin(sampled_ids)
+df["sampled"] = np.nan
+df.loc[is_test, "sampled"] = 0
+df.loc[is_test & is_sampled, "sampled"] = 1
+df["sampled"] = df["sampled"].astype("Int64")
 
 features = df[BASE_COLUMNS + feature_names]
 features.to_csv("data/clean/features.csv", index=False)
@@ -149,8 +156,14 @@ show = ["gw", "name", "total_points", "total_points_last3", "total_points_last5"
 print("example player, features next to actual points")
 print(example[show].head(5))
 
-test_set = features[features["split"] == "test"]
+test_set_all = features[features["split"] == "test"]
+test_set_all.to_csv("data/test_set_all.csv", index=False)
+test_set = test_set_all[test_set_all["sampled"] == 1]
+test_set = test_set.drop(columns="sampled")
 test_set.to_csv("data/test_set.csv", index=False)
 test_players.to_csv("data/test_players.csv", index=False)
-print("data/test_set.csv rows", len(test_set), "players", test_set["element"].nunique())
+print("eligible players per position")
+print(eligible["position"].value_counts())
+print("test rows sampled", len(test_set), "players", test_set["element"].nunique())
+print("test rows all eligible", len(test_set_all), "players", test_set_all["element"].nunique())
 print("data/test_players.csv rows", len(test_players))

@@ -160,6 +160,8 @@ two_stage_final = fit_two_stage(train_val, setting["max_depth"], setting["learni
 p, two_stage_preds = predict_two_stage(two_stage_final, test)
 
 test_out = test[KEEP_COLUMNS].copy()
+test_out["sampled"] = test["sampled"].astype(int)
+test_out["value"] = test["value"]
 test_out["pred_last5"] = test["total_points_last5"]
 test_out["pred_fpl_xp"] = test["xP"]
 test_out["pred_ridge"] = ridge_final.predict(test[FEATURES].fillna(0))
