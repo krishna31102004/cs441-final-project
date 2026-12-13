@@ -1,67 +1,47 @@
 # FPL Points Predictor
 
-This project predicts how many Fantasy Premier League points each player will score in the next gameweek (one number per player), and ranks players within each position. We compare five models: a last-5-gameweeks average, FPL's own expected points (xP), ridge regression, a single gradient boosting model, and a two-stage model that first predicts the chance a player plays 60+ minutes and then predicts his points.
+CS 441 final project. We predict how many FPL points a player will score in the next gameweek and compare a few models: last 5 gameweek average, FPL's own xP, ridge regression, gradient boosting, and a two-stage model (chance of playing 60+ minutes, then points if he does).
 
-## Team
+Team: Krishna Balaji, Ameya Jangam, Yashwin Agrawal, Chirag Seth
 
-Krishna Balaji, Ameya Jangam, Yashwin Agrawal, Chirag Seth
+## Running it
 
-## How to run
-
-```
 pip install -r requirements.txt
 python 01_data.py
 python 02_features.py
 python 03_train.py
 python 04_evaluate.py
-```
+
+01 downloads the data, 02 builds features and the test set, 03 trains and tunes the models, 04 makes the tables and plots in results/.
 
 ## Data
 
-- Source: [vaastav/Fantasy-Premier-League](https://github.com/vaastav/Fantasy-Premier-League) on GitHub, seasons 2016-17 to 2026-27. One row per player per fixture.
-- Splits: train 2016-17 to 2024-25, validation 2025-26 (tuning is done on regular starters), test 2026-27 gameweeks 2 to 10 (the latest available in the source when we ran it).
-- Test set: our own stratified random sample of 116 regular starters (15 GK, 40 DEF, 40 MID, 21 FWD, seed 42). Regular starters are players whose total starts are at least half of the finished gameweeks. Only 21 forwards met this rule, so we took all of them. The sample is saved in `data/test_set.csv` and `data/test_players.csv`.
-- Features (only from earlier gameweeks): last 3 and last 5 gameweek averages of total points, minutes, expected goals, expected assists, bonus, threat and defensive contribution; price, position, home or away, fixture difficulty; and the opponent's goals conceded and xG conceded over their last 5 gameweeks.
-- Note: FPL xP is missing (stored as 0) in some gameweeks, so it is compared only on gameweeks where it exists.
+Data comes from https://github.com/vaastav/Fantasy-Premier-League (2016-17 to 2026-27).
+
+- train: 2016-17 to 2024-25
+- validation: 2025-26
+- test: 2026-27 gameweeks 2 to 10
+
+Our test set is a random sample of 116 regular starters from 2026-27 (data/test_set.csv). We also check on all 230 regular starters (data/test_set_all.csv).
 
 ## Results
 
-Test set, MAE and RMSE in points per player per gameweek:
+Test MAE (116 sampled players):
 
 | model | MAE | RMSE |
 |---|---|---|
-| last5 | 2.728 | 3.626 |
-| ridge | 2.385 | 3.260 |
-| single_gb | 2.356 | 3.221 |
-| two_stage | 2.343 | 3.239 |
+| last5 | 2.73 | 3.63 |
+| ridge | 2.39 | 3.26 |
+| single_gb | 2.36 | 3.22 |
+| two_stage | 2.34 | 3.24 |
 
-Paired Wilcoxon signed-rank test on absolute errors, two_stage against each other model (difference = MAE of the model minus MAE of two_stage; fpl_xp is compared only on the 463 rows where xP exists):
+Test MAE (all 230 regular starters):
 
-| model | n | MAE model | MAE two_stage | difference | p value |
-|---|---|---|---|---|---|
-| last5 | 1041 | 2.728 | 2.343 | 0.385 | 7.5e-12 |
-| fpl_xp | 463 | 1.994 | 2.438 | -0.444 | 2.7e-09 |
-| ridge | 1041 | 2.385 | 2.343 | 0.042 | 0.018 |
-| single_gb | 1041 | 2.356 | 2.343 | 0.013 | 0.247 |
+| model | MAE | RMSE |
+|---|---|---|
+| last5 | 2.61 | 3.53 |
+| ridge | 2.28 | 3.12 |
+| single_gb | 2.25 | 3.09 |
+| two_stage | 2.23 | 3.09 |
 
-## Files
-
-- `01_data.py`: downloads the raw files and builds `data/clean/all_gws.csv`.
-- `02_features.py`: builds the features, draws the test sample, writes `data/clean/features.csv`, `data/test_set.csv` and `data/test_players.csv`.
-- `03_train.py`: tunes ridge, single_gb and two_stage on the validation season, retrains on train plus validation, and saves predictions.
-- `04_evaluate.py`: makes every table and plot below from the saved predictions.
-- `requirements.txt`: Python packages needed.
-- `results/tuning.csv`: validation MAE for every setting tried.
-- `results/tuning_best.csv`: best setting per model.
-- `results/val_preds.csv`: validation predictions of all models.
-- `results/test_preds.csv`: test predictions of all models.
-- `results/test_metrics.csv`: test MAE and RMSE for last5, ridge, single_gb, two_stage.
-- `results/test_metrics_xp.csv`: MAE and RMSE of all five models on the rows where xP exists.
-- `results/position_mae.csv`: MAE per model per position.
-- `results/top5.csv`: top 5 precision per model and position.
-- `results/significance.csv`: Wilcoxon tests on the test set.
-- `results/significance_val.csv`: Wilcoxon tests on validation rows of regular starters.
-- `results/error_by_played60.csv`: MAE for players who played 60+ minutes and those who did not.
-- `results/mae_by_model.png`: bar chart of test MAE by model.
-- `results/mae_by_position.png`: bar chart of test MAE by position and model.
-- `results/pred_vs_actual.png`: two_stage predicted against actual points.
+Significance tests and the other results are in results/.
